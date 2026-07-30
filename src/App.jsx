@@ -5609,7 +5609,6 @@ export default function App() {
       {(() => {
         const NAV_ITEMS = [
           { id: "dashboard",    label: "Resumen" },
-          { id: "formulario",   label: "Ingresar" },
           { id: "tabla",        label: "Tabla" },
           { id: "ambulancias",  label: "Ambulancias" },
           { id: "importar",     label: "Importar" },
@@ -5675,7 +5674,7 @@ export default function App() {
             <div className="topbar-mobile" style={{ position: "sticky", top: 0, zIndex: 40, width: "100%", background: P.azul }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 16px" }}>
                 <span style={{ color: "#fff", fontSize: 14, fontWeight: 600, fontFamily: "var(--font-display)" }}>
-                  {NAV_ITEMS.find(t => t.id === tab)?.label}
+                  {NAV_ITEMS.find(t => t.id === tab)?.label || (tab === "formulario" ? "Editar registro" : "")}
                 </span>
                 <button onClick={() => setMenuMovil(v => !v)} aria-label="Abrir menú" style={{
                   background: "rgba(255,255,255,0.12)", border: "none", borderRadius: 3,
@@ -6234,12 +6233,12 @@ export default function App() {
         </>
         }
 
-        {/* ── FORMULARIO ──────────────────────────────────────── */}
-        {tab === "formulario" && (
+        {/* ── EDICIÓN DE REGISTRO — accesible solo desde "Editar" en la tabla, no es una sección de carga manual ── */}
+        {tab === "formulario" && editId !== null && (
           <div style={{ maxWidth: 740 }}>
             <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 17, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>{editId ? "Editar registro" : "Nuevo registro"}</div>
-              <div style={{ fontSize: 12, color: P.muted, marginTop: 4 }}>Los campos marcados con * son obligatorios</div>
+              <div style={{ fontSize: 17, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Editar registro</div>
+              <div style={{ fontSize: 12, color: P.muted, marginTop: 4 }}>Corrige los datos de este registro cargado automáticamente o por importación. Los campos marcados con * son obligatorios.</div>
             </div>
             <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 4, padding: 26 }}>
               
@@ -6356,7 +6355,7 @@ export default function App() {
                   {editId ? "Actualizar Registro" : "Guardar Registro"}
                 </button>
                 {editId && (
-                  <button onClick={() => { setForm(EMPTY_FORM); setEditId(null); }} style={{
+                  <button onClick={() => { setForm(EMPTY_FORM); setEditId(null); setTab("tabla"); }} style={{
                     background: P.grisMid, color: P.text, border: "none",
                     borderRadius: 3, padding: "10px 18px", cursor: "pointer", fontSize: 14
                   }}>Cancelar</button>
@@ -6381,10 +6380,6 @@ export default function App() {
                 <select value={filtroEstab} onChange={e => setFiltroEstab(e.target.value)} style={{ ...inpS, width: "auto" }}>
                   {estabs.map(c => <option key={c}>{c}</option>)}
                 </select>
-                <button onClick={() => { setTab("formulario"); setForm(EMPTY_FORM); setEditId(null); }} style={{
-                  background: P.azul, color: "#fff", border: "none",
-                  borderRadius: 3, padding: "8px 18px", cursor: "pointer", fontSize: 13, fontWeight: 700
-                }}>+ Nuevo</button>
               </div>
             </div>
             <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 4, overflow: "hidden" }}>
