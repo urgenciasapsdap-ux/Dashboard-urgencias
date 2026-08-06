@@ -5613,6 +5613,7 @@ export default function App() {
           { id: "ambulancias",  label: "Ambulancias" },
           { id: "importar",     label: "Importar" },
           { id: "tiempos",      label: "T° Espera" },
+          { id: "derivaciones", label: "Derivaciones" },
           { id: "proyecciones", label: "Proyecciones" },
         ];
         return (
@@ -6668,6 +6669,18 @@ export default function App() {
             filtroEstab={filtroEstab}
             filtroSemana={filtroSemana}
             P={P} inpS={inpS}
+          />
+        )}
+
+        {/* ── DERIVACIONES ───────────────────────────────────── */}
+        {tab === "derivaciones" && (
+          <TabDerivaciones
+            registros={registros}
+            filtrados={filtrados}
+            filtroPolo={filtroPolo}
+            filtroEstab={filtroEstab}
+            filtroSemana={filtroSemana}
+            P={P}
           />
         )}
 
@@ -7798,6 +7811,193 @@ function ModalPDF({ registros, registrosAmbulancias, onClose, P, getPolo }) {
               Imprimir / Guardar como PDF
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Tab Derivaciones ──────────────────────────────────────────────────────────
+function TabDerivaciones({ filtrados, P }) {
+  const [orden, setOrden] = React.useState("total");
+
+  const DESTINOS = [
+    { key: "derivaciones_hec",   label: "HEC",   color: "#1A3A6B" },
+    { key: "derivaciones_huap",  label: "HUAP",  color: "#B91C1C" },
+    { key: "derivaciones_hcsba", label: "HCSBA", color: "#1B6B3A" },
+  ];
+
+  // Calcular totales por establecimiento y destino
+  const porEstab = {};
+  filtrados.forEach(r => {
+    const e = r.establecimiento;
+    if (!e) return;
+    if (!porEstab[e]) porEstab[e] = { hec: 0, huap: 0, hcsba: 0 };
+    porEstab[e].hec   += Number(r.derivaciones_hec   || 0);
+    porEstab[e].huap  += Number(r.derivaciones_huap  || 0);
+    porEstab[e].hcsba += Number(r.derivaciones_hcsba || 0);
+  });
+
+  const data = Object.entries(porEstab).map(([estab, d]) => ({
+    estab,
+    hec:   d.hec,
+    huap:  d.huap,
+    hcsba: d.hcsba,
+    total: d.hec + d.huap + d.hcsba,
+  })).filter(d => d.total > 0)
+    .sort((a, b) => b[orden] - a[orden]);
+
+  const totales = {
+    hec:   data.reduce((a, d) => a + d.hec, 0),
+    huap:  data.reduce((a, d) => a + d.huap, 0),
+    hcsba: data.reduce((a, d) => a + d.hcsba, 0),
+    total: data.reduce((a, d) => a + d.total, 0),
+  };
+
+  const maxTotal = data.length > 0 ? Math.max(...data.map(d => d.total)) : 1;
+
+  const btnStyle = (activo) => ({
+    padding: "4px 12px", fontSize: 11, fontWeight: activo ? 700 : 500,
+    cursor: "pointer", border: `1px solid ${P.border}`,
+    background: activo ? P.azul : "#fff",
+    color: activo ? "#fff" : P.muted,
+    borderRadius: 0,
+  });
+
+  if (data.length === 0) return (
+    <div>
+      <div style={{ fontSize: 22, fontWeight: 700, color: P.azulDark, marginBottom: 4 }}>Derivaciones a Hospital</div>
+      <div style={{ fontSize: 13, color: P.muted, marginBottom: 24 }}>Distribución por establecimiento de origen y hospital de destino</div>
+      <div style={{ background: "#fff", border: `1px solid ${P.border}`, padding: 40, textAlign: "center", color: P.muted, fontSize: 13 }}>
+        Sin datos de derivaciones para el período seleccionado.
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      <div style={{ fontSize: 22, fontWeight: 700, color: P.azulDark, marginBottom: 4 }}>Derivaciones a Hospital</div>
+      <div style={{ fontSize: 13, color: P.muted, marginBottom: 24 }}>Distribución por establecimiento de origen y hospital de destino · según filtros aplicados</div>
+
+      {/* KPIs totales */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 24 }}>
+        {[
+          { label: "Total Derivaciones", val: totales.total, color: P.azulDark },
+          { label: "HEC",               val: totales.hec,   color: "#1A3A6B" },
+          { label: "HUAP",              val: totales.huap,  color: "#B91C1C" },
+          { label: "HCSBA",             val: totales.hcsba, color: "#1B6B3A" },
+        ].map(({ label, val, color }) => (
+          <div key={label} style={{ background: "#fff", border: `1px solid ${P.border}`, borderTop: `3px solid ${color}`, padding: "16px" }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: P.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>{label}</div>
+            <div style={{ fontSize: 28, fontWeight: 800, color, letterSpacing: "-0.02em" }}>{val.toLocaleString("es-CL")}</div>
+            {label !== "Total Derivaciones" && totales.total > 0 && (
+              <div style={{ fontSize: 11, color: P.muted, marginTop: 4 }}>
+                {((val / totales.total) * 100).toFixed(1)}% del total
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Ranking por establecimiento */}
+      <div style={{ background: "#fff", border: `1px solid ${P.border}`, padding: "20px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: P.azulDark, textTransform: "uppercase", letterSpacing: "0.06em" }}>Ranking por Establecimiento de Origen</div>
+            <div style={{ fontSize: 11, color: P.muted, marginTop: 2 }}>Ordenar por:</div>
+          </div>
+          <div style={{ display: "flex", border: `1px solid ${P.border}` }}>
+            {[
+              { key: "total", label: "Total" },
+              { key: "hec",   label: "HEC" },
+              { key: "huap",  label: "HUAP" },
+              { key: "hcsba", label: "HCSBA" },
+            ].map(o => (
+              <button key={o.key} onClick={() => setOrden(o.key)} style={btnStyle(orden === o.key)}>{o.label}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tabla */}
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+            <thead>
+              <tr style={{ background: P.azulDark }}>
+                <th style={{ padding: "9px 12px", color: "#fff", fontWeight: 600, textAlign: "left", fontSize: 11, letterSpacing: "0.04em", width: 32 }}>#</th>
+                <th style={{ padding: "9px 12px", color: "#fff", fontWeight: 600, textAlign: "left", fontSize: 11, letterSpacing: "0.04em" }}>Establecimiento</th>
+                <th style={{ padding: "9px 12px", color: "#fff", fontWeight: 600, textAlign: "right", fontSize: 11, letterSpacing: "0.04em" }}>HEC</th>
+                <th style={{ padding: "9px 12px", color: "#fff", fontWeight: 600, textAlign: "right", fontSize: 11, letterSpacing: "0.04em" }}>HUAP</th>
+                <th style={{ padding: "9px 12px", color: "#fff", fontWeight: 600, textAlign: "right", fontSize: 11, letterSpacing: "0.04em" }}>HCSBA</th>
+                <th style={{ padding: "9px 12px", color: "#fff", fontWeight: 600, textAlign: "right", fontSize: 11, letterSpacing: "0.04em" }}>Total</th>
+                <th style={{ padding: "9px 24px 9px 12px", color: "#fff", fontWeight: 600, textAlign: "left", fontSize: 11, letterSpacing: "0.04em", width: 200 }}>Distribución</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((d, i) => (
+                <tr key={d.estab} style={{ background: i % 2 === 0 ? "#fff" : "#F9FAFB", borderBottom: `1px solid ${P.border}` }}>
+                  <td style={{ padding: "10px 12px", color: P.muted, fontWeight: 600, fontSize: 11 }}>{i + 1}</td>
+                  <td style={{ padding: "10px 12px", fontWeight: 600, color: P.azulDark }}>{d.estab}</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", color: "#1A3A6B", fontWeight: 700 }}>{d.hec.toLocaleString("es-CL")}</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", color: "#B91C1C", fontWeight: 700 }}>{d.huap.toLocaleString("es-CL")}</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", color: "#1B6B3A", fontWeight: 700 }}>{d.hcsba.toLocaleString("es-CL")}</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 800, color: P.azulDark }}>{d.total.toLocaleString("es-CL")}</td>
+                  <td style={{ padding: "10px 12px" }}>
+                    <div style={{ display: "flex", height: 14, gap: 1, borderRadius: 0, overflow: "hidden", width: "100%" }}>
+                      {d.total > 0 && [
+                        { val: d.hec,   color: "#1A3A6B" },
+                        { val: d.huap,  color: "#B91C1C" },
+                        { val: d.hcsba, color: "#1B6B3A" },
+                      ].filter(s => s.val > 0).map((s, si) => (
+                        <div key={si} style={{
+                          width: `${(s.val / d.total) * 100}%`,
+                          background: s.color, height: "100%",
+                          minWidth: 2,
+                        }} title={`${((s.val/d.total)*100).toFixed(1)}%`} />
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", gap: 8, marginTop: 3, fontSize: 9, color: P.muted }}>
+                      {d.hec > 0   && <span style={{ color: "#1A3A6B" }}>HEC {((d.hec/d.total)*100).toFixed(0)}%</span>}
+                      {d.huap > 0  && <span style={{ color: "#B91C1C" }}>HUAP {((d.huap/d.total)*100).toFixed(0)}%</span>}
+                      {d.hcsba > 0 && <span style={{ color: "#1B6B3A" }}>HCSBA {((d.hcsba/d.total)*100).toFixed(0)}%</span>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {/* Fila de totales */}
+              <tr style={{ background: P.azulLight, borderTop: `2px solid ${P.azulDark}` }}>
+                <td style={{ padding: "10px 12px", color: P.muted, fontWeight: 700, fontSize: 11 }} colSpan={2}>TOTAL RED</td>
+                <td style={{ padding: "10px 12px", textAlign: "right", color: "#1A3A6B", fontWeight: 800 }}>{totales.hec.toLocaleString("es-CL")}</td>
+                <td style={{ padding: "10px 12px", textAlign: "right", color: "#B91C1C", fontWeight: 800 }}>{totales.huap.toLocaleString("es-CL")}</td>
+                <td style={{ padding: "10px 12px", textAlign: "right", color: "#1B6B3A", fontWeight: 800 }}>{totales.hcsba.toLocaleString("es-CL")}</td>
+                <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 800, color: P.azulDark }}>{totales.total.toLocaleString("es-CL")}</td>
+                <td style={{ padding: "10px 12px" }}>
+                  <div style={{ display: "flex", height: 14, gap: 1, overflow: "hidden" }}>
+                    {totales.total > 0 && [
+                      { val: totales.hec,   color: "#1A3A6B" },
+                      { val: totales.huap,  color: "#B91C1C" },
+                      { val: totales.hcsba, color: "#1B6B3A" },
+                    ].filter(s => s.val > 0).map((s, si) => (
+                      <div key={si} style={{ width: `${(s.val/totales.total)*100}%`, background: s.color, height: "100%", minWidth: 2 }} />
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* Leyenda destinos */}
+        <div style={{ display: "flex", gap: 20, marginTop: 14, paddingTop: 12, borderTop: `1px solid ${P.border}` }}>
+          {[
+            { color: "#1A3A6B", label: "HEC — Hospital El Carmen de Maipú" },
+            { color: "#B91C1C", label: "HUAP — Hospital Dr. Gustavo Fricke" },
+            { color: "#1B6B3A", label: "HCSBA — Hospital Clínico San Borja Arriarán" },
+          ].map(({ color, label }) => (
+            <div key={label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{ width: 10, height: 10, background: color, flexShrink: 0 }} />
+              <span style={{ fontSize: 11, color: P.muted }}>{label}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>
