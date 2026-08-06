@@ -7819,7 +7819,8 @@ function ModalPDF({ registros, registrosAmbulancias, onClose, P, getPolo }) {
 
 // ── Tab Derivaciones ──────────────────────────────────────────────────────────
 function TabDerivaciones({ filtrados, P }) {
-  const [orden, setOrden] = React.useState("total");
+  const [orden,        setOrden]        = React.useState("total");
+  const [filtroHosp,   setFiltroHosp]   = React.useState("Todos");
 
   const DESTINOS = [
     { key: "derivaciones_hec",   label: "HEC",   color: "#1A3A6B" },
@@ -7838,14 +7839,15 @@ function TabDerivaciones({ filtrados, P }) {
     porEstab[e].hcsba += Number(r.derivaciones_hcsba || 0);
   });
 
-  const data = Object.entries(porEstab).map(([estab, d]) => ({
-    estab,
-    hec:   d.hec,
-    huap:  d.huap,
-    hcsba: d.hcsba,
-    total: d.hec + d.huap + d.hcsba,
-  })).filter(d => d.total > 0)
-    .sort((a, b) => b[orden] - a[orden]);
+  // Aplicar filtro de hospital
+  const dataRaw = Object.entries(porEstab).map(([estab, d]) => {
+    const hec   = filtroHosp === "Todos" || filtroHosp === "HEC"   ? d.hec   : 0;
+    const huap  = filtroHosp === "Todos" || filtroHosp === "HUAP"  ? d.huap  : 0;
+    const hcsba = filtroHosp === "Todos" || filtroHosp === "HCSBA" ? d.hcsba : 0;
+    return { estab, hec, huap, hcsba, total: hec + huap + hcsba };
+  }).filter(d => d.total > 0).sort((a, b) => b[orden] - a[orden]);
+
+  const data = dataRaw;
 
   const totales = {
     hec:   data.reduce((a, d) => a + d.hec, 0),
@@ -7877,7 +7879,25 @@ function TabDerivaciones({ filtrados, P }) {
   return (
     <div>
       <div style={{ fontSize: 22, fontWeight: 700, color: P.azulDark, marginBottom: 4 }}>Derivaciones a Hospital</div>
-      <div style={{ fontSize: 13, color: P.muted, marginBottom: 24 }}>Distribución por establecimiento de origen y hospital de destino · según filtros aplicados</div>
+      <div style={{ fontSize: 13, color: P.muted, marginBottom: 16 }}>Distribución por establecimiento de origen y hospital de destino · según filtros aplicados</div>
+
+      {/* Filtro hospital destino */}
+      <div style={{ background: "#fff", border: `1px solid ${P.border}`, borderTop: `2px solid ${P.azul}`, padding: "12px 16px", marginBottom: 20, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: P.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Hospital destino</span>
+        <div style={{ display: "flex", gap: 0, border: `1px solid ${P.border}` }}>
+          {["Todos", "HEC", "HUAP", "HCSBA"].map(h => (
+            <button key={h} onClick={() => setFiltroHosp(h)} style={{
+              padding: "5px 14px", fontSize: 11, fontWeight: filtroHosp === h ? 700 : 500,
+              cursor: "pointer", border: "none", borderRight: `1px solid ${P.border}`,
+              background: filtroHosp === h ? P.azul : "#fff",
+              color: filtroHosp === h ? "#fff" : P.muted,
+            }}>{h}</button>
+          ))}
+        </div>
+        <span style={{ fontSize: 11, color: P.muted }}>
+          Los filtros de polo, establecimiento y SE se aplican desde el menú principal
+        </span>
+      </div>
 
       {/* KPIs totales */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 24 }}>
