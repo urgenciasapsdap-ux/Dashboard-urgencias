@@ -4962,9 +4962,12 @@ export default function App() {
   // Iniciar con la SE actual seleccionada
   const _hoy = new Date();
   const _hoyStr = `${_hoy.getFullYear()}-${String(_hoy.getMonth()+1).padStart(2,"0")}-${String(_hoy.getDate()).padStart(2,"0")}`;
-  const [filtroSemanass, setFiltroSemanas] = useState(() => new Set([getEpiWeek(_hoyStr)]));
-  const [seDropdownAbierto, setSeDropdownAbierto] = useState(false);
-
+  const [filtroSemana, setFiltroSemana] = useState(getEpiWeek(_hoyStr));
+  const [cmpP1desde, setCmpP1desde] = useState("");
+  const [cmpP1hasta, setCmpP1hasta] = useState("");
+  const [cmpP2desde, setCmpP2desde] = useState("");
+  const [cmpP2hasta, setCmpP2hasta] = useState("");
+  const [mostrarComparador, setMostrarComparador] = useState(false);
   const [menuMovil, setMenuMovil] = useState(false);
   const [mostrarPDF, setMostrarPDF] = useState(false);
   const [filtroEstab, setFiltroEstab] = useState("Todos");
@@ -4983,8 +4986,7 @@ export default function App() {
     setTimeout(() => setToast(null), 3200);
   };
 
-  const semanas = useMemo(() => [...new Set(registros.map(r => r.semana_epi).filter(Boolean))].sort(), [registros]);
-  const todasSeleccionadas = filtroSemanass.size === 0 || filtroSemanass.size === semanas.length;
+  const semanas = useMemo(() => ["Todas", ...new Set(registros.map(r => r.semana_epi))].sort(), [registros]);
   const semanasOpts = useMemo(() => [...new Set(registros.map(r => r.semana_epi).filter(Boolean))].sort(), [registros]);
 
   // Comparador: calcular métricas para un rango de SE
@@ -5049,10 +5051,10 @@ export default function App() {
   );
 
   const filtrados = useMemo(() => registros.filter(r =>
-    (filtroSemanass.size === 0 || filtroSemanass.has(r.semana_epi)) &&
+    (filtroSemana === "Todas" || r.semana_epi === filtroSemana) &&
     (filtroPolo === "Todos" || POLO_MAP[r.establecimiento] === filtroPolo) &&
     (filtroEstab === "Todos" || r.establecimiento === filtroEstab)
-  ), [registros, filtroSemanass, filtroEstab, filtroPolo]);
+  ), [registros, filtroSemana, filtroEstab, filtroPolo]);
 
   const kpis = useMemo(() => {
     const tot = filtrados.reduce((a, r) => ({
@@ -5137,7 +5139,7 @@ export default function App() {
   const dataAbsorcionDemanda = useMemo(() => {
     const base = registros.filter(r =>
       (filtroPolo === "Todos" || getPolo(r.establecimiento) === filtroPolo) &&
-      (filtroSemanass.size === 0 || filtroSemanass.has(r.semana_epi))
+      (filtroSemana === "Todas" || r.semana_epi === filtroSemana)
     );
     const totalRed = base.reduce((sum, r) => sum + Number(r.demanda_total || 0), 0);
     const map = {};
@@ -5155,7 +5157,7 @@ export default function App() {
         absorcion: totalRed ? Number(((row.demanda / totalRed) * 100).toFixed(1)) : 0,
       }))
       .sort((a, b) => b.absorcion - a.absorcion);
-  }, [registros, filtroPolo, filtroSemanass]);
+  }, [registros, filtroPolo, filtroSemana]);
 
   const dataRefuerzo = useMemo(() => [
     { name: "Con refuerzo", atendidos: Number(kpis.promCon) },
@@ -5759,99 +5761,21 @@ export default function App() {
           <div>
             <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 3, padding: "14px 18px", marginBottom: 22, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em", alignSelf: "center", marginRight: 4 }}>Filtros</div>
-              {/* Polo */}
-              <div>
-                <div style={{ fontSize: 10, color: P.muted, marginBottom: 4, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.4px" }}>Polo</div>
-                <select value={filtroPolo} onChange={e => setFiltroPolo(e.target.value)} style={{
-                  background: P.azulLight, color: P.azulDark, border: `1px solid ${P.azulMid}`,
-                  borderRadius: 3, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600
-                }}>
-                  {POLOS.map(o => <option key={o}>{o}</option>)}
-                </select>
-              </div>
-
-              {/* Semana Epidemiológica — selector múltiple */}
-              <div style={{ position: "relative" }}>
-                <div style={{ fontSize: 10, color: P.muted, marginBottom: 4, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.4px" }}>Semana Epidemiológica</div>
-                <button onClick={() => setSeDropdownAbierto(v => !v)} style={{
-                  background: P.azulLight, color: P.azulDark, border: `1px solid ${P.azulMid}`,
-                  borderRadius: 3, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600,
-                  display: "flex", alignItems: "center", gap: 8, minWidth: 160,
-                }}>
-                  <span style={{ flex: 1, textAlign: "left" }}>
-                    {todasSeleccionadas ? "Todas" : filtroSemanass.size === 1 ? [...filtroSemanass][0] : `${filtroSemanass.size} semanas`}
-                  </span>
-                  <span style={{ fontSize: 10 }}>{seDropdownAbierto ? "▲" : "▼"}</span>
-                </button>
-                {seDropdownAbierto && (
-                  <div style={{
-                    position: "absolute", top: "100%", left: 0, zIndex: 100,
-                    background: "#fff", border: `1px solid ${P.border}`,
-                    borderRadius: 3, boxShadow: "0 4px 16px rgba(0,0,0,0.12)",
-                    minWidth: 180, maxHeight: 280, overflowY: "auto", marginTop: 2,
+              {[
+                { label: "Polo", options: POLOS, val: filtroPolo, set: setFiltroPolo },
+                { label: "Semana Epidemiológica", options: semanas, val: filtroSemana, set: setFiltroSemana },
+                { label: "Establecimiento", options: ["Todos", ...ESTABLECIMIENTOS], val: filtroEstab, set: setFiltroEstab },
+              ].map(f => (
+                <div key={f.label}>
+                  <div style={{ fontSize: 10, color: P.muted, marginBottom: 4, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.4px" }}>{f.label}</div>
+                  <select value={f.val} onChange={e => f.set(e.target.value)} style={{
+                    background: P.azulLight, color: P.azulDark, border: `1px solid ${P.azulMid}`,
+                    borderRadius: 3, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600
                   }}>
-                    {/* Seleccionar todas */}
-                    <div
-                      onClick={() => setFiltroSemanas(new Set())}
-                      style={{
-                        padding: "8px 12px", fontSize: 12, cursor: "pointer",
-                        display: "flex", alignItems: "center", gap: 8,
-                        background: todasSeleccionadas ? P.azulLight : "#fff",
-                        borderBottom: `1px solid ${P.border}`,
-                        fontWeight: todasSeleccionadas ? 700 : 400,
-                        color: P.azulDark,
-                      }}
-                    >
-                      <div style={{
-                        width: 14, height: 14, border: `2px solid ${P.azul}`,
-                        borderRadius: 2, background: todasSeleccionadas ? P.azul : "#fff",
-                        display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-                      }}>
-                        {todasSeleccionadas && <span style={{ color: "#fff", fontSize: 10, lineHeight: 1 }}>✓</span>}
-                      </div>
-                      Todas las semanas
-                    </div>
-                    {semanas.map(se => {
-                      const sel = filtroSemanass.has(se);
-                      return (
-                        <div key={se}
-                          onClick={() => {
-                            const next = new Set(filtroSemanass);
-                            sel ? next.delete(se) : next.add(se);
-                            setFiltroSemanas(next);
-                          }}
-                          style={{
-                            padding: "7px 12px", fontSize: 12, cursor: "pointer",
-                            display: "flex", alignItems: "center", gap: 8,
-                            background: sel ? P.azulLight : "#fff",
-                            fontWeight: sel ? 600 : 400, color: P.text,
-                          }}
-                        >
-                          <div style={{
-                            width: 14, height: 14, border: `2px solid ${sel ? P.azul : P.border}`,
-                            borderRadius: 2, background: sel ? P.azul : "#fff",
-                            display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-                          }}>
-                            {sel && <span style={{ color: "#fff", fontSize: 10, lineHeight: 1 }}>✓</span>}
-                          </div>
-                          {se}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Establecimiento */}
-              <div>
-                <div style={{ fontSize: 10, color: P.muted, marginBottom: 4, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.4px" }}>Establecimiento</div>
-                <select value={filtroEstab} onChange={e => setFiltroEstab(e.target.value)} style={{
-                  background: P.azulLight, color: P.azulDark, border: `1px solid ${P.azulMid}`,
-                  borderRadius: 3, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600
-                }}>
-                  {["Todos", ...ESTABLECIMIENTOS].map(o => <option key={o}>{o}</option>)}
-                </select>
-              </div>
+                    {f.options.map(o => <option key={o}>{o}</option>)}
+                  </select>
+                </div>
+              ))}
               <div style={{ fontSize: 12, color: P.muted, paddingBottom: 2, marginLeft: "auto" }}>
                 <b style={{ color: P.azul, fontSize: 16 }}>{filtrados.length}</b> registros
               </div>
@@ -6278,7 +6202,463 @@ export default function App() {
           </div>
         )}
 
+        {tab === "dashboard" && <>
+          <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 3, padding: "16px 20px", marginTop: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: mostrarComparador ? 20 : 0 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Comparación de Períodos</div>
+                <div style={{ fontSize: 12, color: P.muted }}>Análisis comparativo entre dos períodos epidemiológicos seleccionados</div>
+              </div>
+              <button onClick={() => setMostrarComparador(v => !v)} style={{
+                background: mostrarComparador ? P.azulLight : P.azul, color: mostrarComparador ? P.azul : "#fff",
+                border: `1px solid ${P.azul}`, borderRadius: 3, padding: "7px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer"
+              }}>{mostrarComparador ? "Ocultar" : "Abrir comparador"}</button>
+            </div>
+            {mostrarComparador && <ComparadorPeriodos
+              semanasOpts={semanasOpts}
+              registros={registros}
+              filtroPolo={filtroPolo} filtroEstab={filtroEstab}
+              p1desde={cmpP1desde} setP1desde={setCmpP1desde}
+              p1hasta={cmpP1hasta} setP1hasta={setCmpP1hasta}
+              p2desde={cmpP2desde} setP2desde={setCmpP2desde}
+              p2hasta={cmpP2hasta} setP2hasta={setCmpP2hasta}
+              calcMetricasRango={calcMetricasRango}
+              inpS={inpS} P={P}
+            />}
+          </div>
+          <ResumenAmbulancias
+            registrosAmbulancias={registrosAmbulancias}
+            filtroEstab={filtroEstab} filtroPolo={filtroPolo}
+            POLO_MAP={POLO_MAP} P={P}
+          />
+        </>
+        }
 
+        {/* ── EDICIÓN DE REGISTRO — accesible solo desde "Editar" en la tabla, no es una sección de carga manual ── */}
+        {tab === "formulario" && editId !== null && (
+          <div style={{ maxWidth: 740 }}>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ fontSize: 17, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Editar registro</div>
+              <div style={{ fontSize: 12, color: P.muted, marginTop: 4 }}>Corrige los datos de este registro cargado automáticamente o por importación. Los campos marcados con * son obligatorios.</div>
+            </div>
+            <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 4, padding: 26 }}>
+              
+              {/* Identificación */}
+              <div style={{ fontSize: 12, fontWeight: 800, color: P.azul, borderBottom: `2px solid ${P.azulMid}`, paddingBottom: 6, marginBottom: 16, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                Identificación del Registro
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+                <Fld label="Fecha *" name="fecha" type="date" value={form.fecha} onChange={handleChange} ls={labelS} is={inpS} />
+                <Fld label="Semana Epidemiológica" name="semana_epi" value={form.semana_epi} onChange={handleChange} disabled ls={labelS} is={inpS} />
+              </div>
+              <div style={{ marginBottom: 20 }}>
+                <label style={labelS}>Establecimiento *</label>
+                <select name="establecimiento" value={form.establecimiento} onChange={handleChange} style={inpS}>
+                  <option value="">Seleccionar establecimiento...</option>
+                  {ESTABLECIMIENTOS_GROUPED.map(g => (
+                    <optgroup key={g.comuna} label={g.comuna}>
+                      {g.items.map(e => <option key={e} value={e}>{e}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              {/* Producción */}
+              <div style={{ fontSize: 12, fontWeight: 800, color: P.azul, borderBottom: `2px solid ${P.azulMid}`, paddingBottom: 6, marginBottom: 16, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                Producción del Turno
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+                <Fld label="Demanda Total *" name="demanda_total" type="number" value={form.demanda_total} onChange={handleChange} ls={labelS} is={inpS} />
+                <Fld label="Pacientes Atendidos" name="pacientes_atendidos" type="number" value={form.pacientes_atendidos} onChange={handleChange} ls={labelS} is={inpS} />
+                <Fld label="At. Respiratorias" name="atenciones_respiratorias" type="number" value={form.atenciones_respiratorias} onChange={handleChange} ls={labelS} is={inpS} />
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+                <Fld label="Abandonos" name="abandonos" type="number" value={form.abandonos} onChange={handleChange} ls={labelS} is={inpS} />
+                <Fld label="Tiempo Espera Prom. (min)" name="tiempo_espera" type="number" value={form.tiempo_espera} onChange={handleChange} ls={labelS} is={inpS} />
+              </div>
+
+              {/* Derivaciones por hospital */}
+              <div style={{ fontSize: 11, fontWeight: 800, color: P.azul, borderBottom: `1px solid ${P.azulMid}`, paddingBottom: 5, marginBottom: 14, textTransform: "uppercase", letterSpacing: "0.4px" }}>
+                Derivaciones a Hospital
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+                <Fld label="HEC" name="derivaciones_hec" type="number" value={form.derivaciones_hec} onChange={handleChange} ls={labelS} is={inpS} />
+                <Fld label="HCSBA" name="derivaciones_hcsba" type="number" value={form.derivaciones_hcsba} onChange={handleChange} ls={labelS} is={inpS} />
+                <Fld label="HUAP" name="derivaciones_huap" type="number" value={form.derivaciones_huap} onChange={handleChange} ls={labelS} is={inpS} />
+              </div>
+
+              {/* Refuerzo */}
+              <div style={{ fontSize: 12, fontWeight: 800, color: P.azul, borderBottom: `2px solid ${P.azulMid}`, paddingBottom: 6, marginBottom: 16, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                Refuerzo de Recursos Humanos
+              </div>
+              <div style={{ background: P.azulLight, border: `1px solid ${P.azulMid}`, borderRadius: 9, padding: 16, marginBottom: 20 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                  <input type="checkbox" name="tiene_refuerzo" id="refuerzo" checked={form.tiene_refuerzo} onChange={handleChange}
+                    style={{ width: 16, height: 16, accentColor: P.verde }} />
+                  <label htmlFor="refuerzo" style={{ fontSize: 13, fontWeight: 700, cursor: "pointer", color: P.azulDark }}>
+                    Este turno contó con refuerzo de RRHH
+                  </label>
+                </div>
+                {form.tiene_refuerzo && (
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: P.azulDark, marginBottom: 10 }}>
+                      Selecciona los profesionales con refuerzo:
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
+                      {[
+                        { key: "refuerzo_medico",        label: "👨‍⚕️ Médico" },
+                        { key: "refuerzo_enfermera",     label: "👩‍⚕️ Enfermera" },
+                        { key: "refuerzo_tens",          label: "🩺 TENS" },
+                        { key: "refuerzo_kinesiologo",   label: "🏃 Kinesiólogo" },
+                        { key: "refuerzo_administrativo",label: "💼 Administrativo" },
+                      ].map(({ key, label }) => (
+                        <div key={key} style={{
+                          display: "flex", alignItems: "center", justifyContent: "space-between",
+                          background: form[key] ? "#d4edda" : "#fff",
+                          border: `1.5px solid ${form[key] ? P.verde : P.azulMid}`,
+                          borderRadius: 3, padding: "8px 14px", transition: "all 0.15s"
+                        }}>
+                          <label style={{ fontSize: 13, fontWeight: 600, color: P.azulDark, cursor: "pointer", flex: 1 }}
+                            htmlFor={key}>{label}</label>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <label style={{ fontSize: 12, fontWeight: 700, color: form[key] ? P.verde : P.grisMid, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
+                              <input type="radio" name={key} id={key} checked={form[key] === true}
+                                onChange={() => setForm(f => ({ ...f, [key]: true }))}
+                                style={{ accentColor: P.verde }} /> Sí
+                            </label>
+                            <label style={{ fontSize: 12, fontWeight: 700, color: !form[key] ? "#c0392b" : P.grisMid, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
+                              <input type="radio" name={key} checked={form[key] === false}
+                                onChange={() => setForm(f => ({ ...f, [key]: false }))}
+                                style={{ accentColor: "#c0392b" }} /> No
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <Fld label="Horas de Refuerzo" name="horas_refuerzo" type="number" value={form.horas_refuerzo} onChange={handleChange} ls={labelS} is={inpS} />
+                  </div>
+                )}
+              </div>
+
+              {/* Observaciones */}
+              <div style={{ marginBottom: 22 }}>
+                <label style={labelS}>Observaciones</label>
+                <textarea name="observaciones" value={form.observaciones} onChange={handleChange} rows={3}
+                  style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }}
+                  placeholder="Notas adicionales del turno..." />
+              </div>
+
+              <div style={{ display: "flex", gap: 10 }}>
+                <button onClick={handleSubmit} style={{
+                  background: P.azul, color: "#fff", border: "none", borderRadius: 3,
+                  padding: "10px 28px", cursor: "pointer", fontSize: 14, fontWeight: 700
+                }}>
+                  {editId ? "Actualizar Registro" : "Guardar Registro"}
+                </button>
+                {editId && (
+                  <button onClick={() => { setForm(EMPTY_FORM); setEditId(null); setTab("tabla"); }} style={{
+                    background: P.grisMid, color: P.text, border: "none",
+                    borderRadius: 3, padding: "10px 18px", cursor: "pointer", fontSize: 14
+                  }}>Cancelar</button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── TABLA ───────────────────────────────────────────── */}
+        {tab === "tabla" && (
+          <div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
+              <div style={{ fontSize: 16, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Registros ({filtrados.length})</div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <select value={filtroPolo} onChange={e => setFiltroPolo(e.target.value)} style={{ ...inpS, width: "auto" }}>
+                  {POLOS.map(p => <option key={p}>{p}</option>)}
+                </select>
+                <select value={filtroSemana} onChange={e => setFiltroSemana(e.target.value)} style={{ ...inpS, width: "auto" }}>
+                  {semanas.map(s => <option key={s}>{s}</option>)}
+                </select>
+                <select value={filtroEstab} onChange={e => setFiltroEstab(e.target.value)} style={{ ...inpS, width: "auto" }}>
+                  {estabs.map(c => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+            </div>
+            <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 4, overflow: "hidden" }}>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: P.azul }}>
+                      {["Fecha","SE","Establecimiento","Demanda","Atendidos","Resp.","Abandonos","HEC","HCSBA","HUAP","T° Espera","Refuerzo","Acciones"].map(h => (
+                        <th key={h} style={{ padding: "11px 13px", textAlign: "left", color: "#fff", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtrados.length === 0 && (
+                      <tr><td colSpan={12} style={{ padding: 48, textAlign: "center", color: P.muted }}>No hay registros. ¡Ingresa el primero!</td></tr>
+                    )}
+                    {filtrados.map((r, i) => (
+                      <tr key={r.id} style={{ background: i % 2 === 0 ? "#fff" : P.bg }}>
+                        <td style={tdS}>{r.fecha}</td>
+                        <td style={tdS}>
+                          <span style={{ background: P.azulLight, color: P.azul, padding: "2px 9px", borderRadius: 2, fontSize: 11, fontWeight: 600, fontFamily: "var(--font-mono)" }}>{r.semana_epi}</span>
+                        </td>
+                        <td style={{ ...tdS, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }}>{r.establecimiento}</td>
+                        <td style={{ ...tdS, color: P.azul, fontWeight: 700 , fontFamily: "var(--font-mono)"}}>{r.demanda_total}</td>
+                        <td style={{ ...tdS, color: P.verde, fontWeight: 700 , fontFamily: "var(--font-mono)"}}>{r.pacientes_atendidos}</td>
+                        <td style={{ ...tdS, color: P.amber , fontFamily: "var(--font-mono)"}}>{r.atenciones_respiratorias}</td>
+                        <td style={tdS}>{r.abandonos}</td>
+                        <td style={{ ...tdS, color: "#6B4E76", fontWeight: 600 , fontFamily: "var(--font-mono)"}}>{r.derivaciones_hec || "—"}</td>
+                        <td style={{ ...tdS, color: "#6B4E76", fontWeight: 600 , fontFamily: "var(--font-mono)"}}>{r.derivaciones_hcsba || "—"}</td>
+                        <td style={{ ...tdS, color: "#6B4E76", fontWeight: 600 , fontFamily: "var(--font-mono)"}}>{r.derivaciones_huap || "—"}</td>
+                        <td style={{ ...tdS, color: "#3E5C6E", fontWeight: 600 , fontFamily: "var(--font-mono)"}}>{r.tiempo_espera ? `${r.tiempo_espera} min` : "—"}</td>
+                        <td style={tdS}>
+                          {r.tiene_refuerzo
+                            ? <span style={{ background: P.verdeLight, color: P.verde, padding: "2px 9px", borderRadius: 2, fontSize: 11, fontWeight: 600 }}>{r.tipo_refuerzo}</span>
+                            : <span style={{ color: P.grisMid }}>—</span>}
+                        </td>
+                        <td style={tdS}>
+                          <div style={{ display: "flex", gap: 5 }}>
+                            <button onClick={() => handleEdit(r)} aria-label="Editar" style={{ background: P.azulLight, color: P.azul, border: "none", borderRadius: 3, padding: "4px 8px", cursor: "pointer", display: "flex", alignItems: "center" }}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                            </button>
+                            {deleteConfirm === r.id
+                              ? <span style={{ display: "flex", gap: 4 }}>
+                                  <button onClick={() => handleDelete(r.id)} style={{ background: P.rojo, color: "#fff", border: "none", borderRadius: 2, padding: "4px 8px", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>Confirmar</button>
+                                  <button onClick={() => setDeleteConfirm(null)} aria-label="Cancelar" style={{ background: P.grisMid, color: P.text, border: "none", borderRadius: 3, padding: "4px 7px", cursor: "pointer", display: "flex", alignItems: "center" }}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                                </span>
+                              : <button onClick={() => setDeleteConfirm(r.id)} style={{ background: P.rojoLight, color: P.rojo, border: "none", borderRadius: 2, padding: "4px 10px", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>🗑</button>
+                            }
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── RETENCIONES DE AMBULANCIAS ──────────────────────── */}
+        {tab === "ambulancias" && (
+          <div>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ fontSize: 17, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Retenciones de Ambulancias</div>
+              <div style={{ fontSize: 12, color: P.muted, marginTop: 4 }}>
+                Registra el tiempo que una ambulancia permanece retenida en el establecimiento al momento del traslado. Completa hasta {AMBULANCIA_FILAS} líneas y guarda en un solo paso.
+              </div>
+            </div>
+
+            {/* Formulario rápido de 5 líneas */}
+            <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 4, padding: 22, marginBottom: 24 }}>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 680 }}>
+                  <thead>
+                    <tr>
+                      {["#", "Fecha", "Establecimiento", "Horario Traslado", "T° Retención (min)"].map(h => (
+                        <th key={h} style={{ textAlign: "left", padding: "0 8px 8px", fontSize: 11, color: P.muted, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.4px" }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {formAmbulancias.map((row, idx) => (
+                      <tr key={idx}>
+                        <td style={{ padding: 6, color: P.muted, fontWeight: 700, fontSize: 12 }}>{idx + 1}</td>
+                        <td style={{ padding: 6 }}>
+                          <input type="date" value={row.fecha}
+                            onChange={e => handleChangeAmbulancia(idx, "fecha", e.target.value)}
+                            style={inpS} />
+                        </td>
+                        <td style={{ padding: 6, minWidth: 220 }}>
+                          <select value={row.establecimiento}
+                            onChange={e => handleChangeAmbulancia(idx, "establecimiento", e.target.value)}
+                            style={inpS}>
+                            <option value="">Seleccionar...</option>
+                            {ESTABLECIMIENTOS_GROUPED.map(g => (
+                              <optgroup key={g.comuna} label={g.comuna}>
+                                {g.items.map(e => <option key={e} value={e}>{e}</option>)}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </td>
+                        <td style={{ padding: 6 }}>
+                          <input type="time" value={row.hora_traslado}
+                            onChange={e => handleChangeAmbulancia(idx, "hora_traslado", e.target.value)}
+                            style={inpS} />
+                        </td>
+                        <td style={{ padding: 6 }}>
+                          <input type="number" min="0" placeholder="min" value={row.tiempo_retencion}
+                            onChange={e => handleChangeAmbulancia(idx, "tiempo_retencion", e.target.value)}
+                            style={inpS} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+                <button onClick={handleSubmitAmbulancias} style={{
+                  background: P.azul, color: "#fff", border: "none", borderRadius: 3,
+                  padding: "10px 28px", cursor: "pointer", fontSize: 14, fontWeight: 700
+                }}>Guardar líneas</button>
+                <button onClick={() => setFormAmbulancias(Array.from({ length: AMBULANCIA_FILAS }, () => ({ ...EMPTY_AMBULANCIA_ROW })))} style={{
+                  background: P.grisMid, color: P.text, border: "none",
+                  borderRadius: 3, padding: "10px 18px", cursor: "pointer", fontSize: 14
+                }}>Limpiar</button>
+              </div>
+            </div>
+
+            {/* KPI Cards */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 22 }}>
+              {[
+                { label: "Total Retenciones", val: kpisAmbulancias.total, color: P.azul, bg: P.azulLight },
+                { label: "T° Retención Prom.", val: `${kpisAmbulancias.promedio} min`, color: "#3E5C6E", bg: "#E7EDEF" },
+                { label: "T° Retención Total", val: `${kpisAmbulancias.totalMin} min`, color: P.amber, bg: "#F3EAD8" },
+                { label: "Establecimiento c/ más retenciones", val: kpisAmbulancias.establecimientoTop, color: P.rojo, bg: P.rojoLight },
+              ].map(k => (
+                <div key={k.label} style={{ background: "#fff", border: `1px solid ${P.border}`, borderTop: `3px solid ${k.color}`, borderRadius: 3, padding: "13px 15px" }}>
+                  <div style={{ fontFamily: "var(--font-mono)", fontSize: k.label.includes("Establecimiento") ? 14 : 22, fontWeight: 600, color: P.text }}>{k.val}</div>
+                  <div style={{ fontSize: 10, color: P.muted, marginTop: 4, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{k.label}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Gráfico por establecimiento */}
+            {dataAmbulanciasXEstablecimiento.length > 0 && (
+              <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 3, padding: 18, marginBottom: 22 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em", marginBottom: 14 }}>Retenciones por Establecimiento</div>
+                <ResponsiveContainer width="100%" height={Math.max(220, dataAmbulanciasXEstablecimiento.length * 36)}>
+                  <BarChart data={dataAmbulanciasXEstablecimiento} layout="vertical" margin={{ top: 4, right: 28, left: 16, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={P.grisMid} horizontal={false} />
+                    <XAxis type="number" tick={{ fontFamily: "var(--font-mono)", fontSize: 11, fill: P.muted }} />
+                    <YAxis type="category" dataKey="establecimiento" width={150} tick={{ fontFamily: "var(--font-mono)", fontSize: 11, fill: P.text }} />
+                    <Tooltip
+                      contentStyle={{ background: "#fff", border: `1px solid ${P.border}`, borderRadius: 2, fontFamily: "var(--font-mono)", fontSize: 11, boxShadow: "0 2px 10px rgba(0,0,0,0.06)" }}
+                      formatter={(value, name, props) => name === "retenciones"
+                        ? [value, "N° Retenciones"]
+                        : [`${props.payload.promedioMin} min`, "Promedio"]}
+                    />
+                    <Bar dataKey="retenciones" name="retenciones" fill={P.azul} radius={[0, 2, 2, 0]} barSize={18} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+
+            {/* Tabla de registros */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div style={{ fontSize: 16, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Registros de Retención ({registrosAmbulancias.length})</div>
+            </div>
+            <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 4, overflow: "hidden" }}>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: P.azul }}>
+                      {["Fecha", "Establecimiento", "Horario Traslado", "T° Retención", "Acciones"].map(h => (
+                        <th key={h} style={{ padding: "11px 13px", textAlign: "left", color: "#fff", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {registrosAmbulanciasOrdenados.length === 0 && (
+                      <tr><td colSpan={5} style={{ padding: 48, textAlign: "center", color: P.muted }}>No hay registros de retención. ¡Ingresa el primero arriba!</td></tr>
+                    )}
+                    {registrosAmbulanciasOrdenados.map((r, i) => (
+                      <tr key={r.id} style={{ background: i % 2 === 0 ? "#fff" : P.bg }}>
+                        <td style={tdS}>{r.fecha}</td>
+                        <td style={{ ...tdS, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis" }}>{r.establecimiento}</td>
+                        <td style={tdS}>{r.hora_traslado}</td>
+                        <td style={{ ...tdS, color: "#3E5C6E", fontWeight: 700 , fontFamily: "var(--font-mono)"}}>{r.tiempo_retencion} min</td>
+                        <td style={tdS}>
+                          {deleteConfirmAmb === r.id
+                            ? <span style={{ display: "flex", gap: 4 }}>
+                                <button onClick={() => handleDeleteAmbulancia(r.id)} style={{ background: P.rojo, color: "#fff", border: "none", borderRadius: 2, padding: "4px 8px", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>Confirmar</button>
+                                <button onClick={() => setDeleteConfirmAmb(null)} aria-label="Cancelar" style={{ background: P.grisMid, color: P.text, border: "none", borderRadius: 3, padding: "4px 7px", cursor: "pointer", display: "flex", alignItems: "center" }}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                              </span>
+                            : <button onClick={() => setDeleteConfirmAmb(r.id)} style={{ background: P.rojoLight, color: P.rojo, border: "none", borderRadius: 2, padding: "4px 10px", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>🗑</button>
+                          }
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* ── IMPORTAR EXCEL ──────────────────────────────── */}
+        {tab === "importar" && (
+          <div style={{ maxWidth: 600, margin: "0 auto" }}>
+            <div style={{ fontSize: 20, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em", marginBottom: 6 }}>Importar desde Excel</div>
+            <p style={{ color: P.muted, fontSize: 13, marginBottom: 24 }}>
+              Cargue el archivo en formato .xlsx correspondiente a la planilla de revisión diaria de atención de urgencias APS. Los registros se incorporan automáticamente a la base de datos.
+            </p>
+
+            {/* Botón de carga explícito — funciona en móvil */}
+            <div style={{ textAlign: "center", marginBottom: 20 }}>
+              <input
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={handleImportExcel}
+                disabled={importando}
+                style={{ display: "none" }}
+                id="import-excel-file"
+              />
+              <label htmlFor="import-excel-file" style={{
+                display: "inline-block",
+                background: importando ? P.grisMid : P.azul,
+                color: "#fff",
+                padding: "14px 32px",
+                borderRadius: 3,
+                fontSize: 15,
+                fontWeight: 700,
+                cursor: importando ? "not-allowed" : "pointer",
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+              }}>
+                {importando ? "Procesando..." : "Seleccionar archivo"}
+              </label>
+              <div style={{ fontSize: 12, color: P.muted, marginTop: 10 }}>
+                Formato compatible: .xlsx — Planilla de revisión diaria de atención de urgencias APS
+              </div>
+            </div>
+
+            {importando && (
+              <div style={{ padding: 16, background: P.azulLight, borderRadius: 3, textAlign: "center", color: P.azul, fontWeight: 700, marginBottom: 16 }}>
+                Procesando archivo, por favor espere...
+              </div>
+            )}
+
+            {importResultado && (
+              <div style={{
+                padding: 16, borderRadius: 3, fontWeight: 700, fontSize: 14, marginBottom: 16,
+                background: importResultado.ok ? "#d4edda" : "#fde8e8",
+                color: importResultado.ok ? "#155724" : "#721c24",
+                border: `1px solid ${importResultado.ok ? "#c3e6cb" : "#f5c6cb"}`
+              }}>
+                {importResultado.msg}
+                {importResultado.ok && (
+                  <div style={{ marginTop: 8, fontSize: 12, fontWeight: 400 }}>
+                    Los datos ya aparecen en el Dashboard y la Tabla de Datos.
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ background: P.card, border: `1px solid ${P.border}`, borderRadius: 3, padding: 18 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: P.azulDark, fontFamily: "var(--font-display)", letterSpacing: "-0.01em", marginBottom: 12 }}>Formato esperado del archivo</div>
+              {[
+                "Fila 1: Semanas epidemiológicas (SE 01, SE 02…)",
+                "Fila 2: Fechas de cada día (01/01/2026, 02/01/2026…)",
+                "Fila 3: Encabezados (ESTABLECIMIENTO, TOTAL DEMANDA…)",
+                "Filas siguientes: Un establecimiento por fila con sus datos diarios",
+              ].map((item, i) => (
+                <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8, fontSize: 12, color: P.text }}>
+                  <span style={{ color: P.azul, fontWeight: 700, flexShrink: 0 }}>{i+1}.</span>
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* ── TIEMPOS DE ESPERA ───────────────────────────────── */}
@@ -6287,7 +6667,7 @@ export default function App() {
             registros={registros}
             filtroPolo={filtroPolo}
             filtroEstab={filtroEstab}
-            filtroSemanass={filtroSemanass}
+            filtroSemana={filtroSemana}
             P={P} inpS={inpS}
           />
         )}
@@ -6299,7 +6679,7 @@ export default function App() {
             filtrados={filtrados}
             filtroPolo={filtroPolo}
             filtroEstab={filtroEstab}
-            filtroSemanass={filtroSemanass}
+            filtroSemana={filtroSemana}
             P={P}
           />
         )}
